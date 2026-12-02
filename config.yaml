@@ -75,6 +75,60 @@ watchlist:
 - code: '688018'
   name: 乐鑫科技
   tag: 选股
+- code: '600569'
+  name: 安阳钢铁
+  tag: 选股
+- code: '002628'
+  name: 成都路桥
+  tag: 选股
+- code: '002685'
+  name: 华东重机
+  tag: 选股
+- code: '002229'
+  name: 鸿博股份
+  tag: 选股
+- code: '605169'
+  name: 洪通燃气
+  tag: 选股
+- code: '002838'
+  name: 道恩股份
+  tag: 选股
+- code: '600857'
+  name: 宁波中百
+  tag: 选股
+- code: '002396'
+  name: 星网锐捷
+  tag: 选股
+- code: '002313'
+  name: 日海智能
+  tag: 选股
+- code: '603206'
+  name: 嘉环科技
+  tag: 选股
+- code: '002983'
+  name: 芯瑞达
+  tag: 选股
+- code: '002584'
+  name: 西陇科学
+  tag: 选股
+- code: '002331'
+  name: 皖通科技
+  tag: 选股
+- code: '000533'
+  name: 顺钠股份
+  tag: 选股
+- code: '000521'
+  name: 长虹美菱
+  tag: 选股
+- code: '600936'
+  name: 北投科技
+  tag: 选股
+- code: '603708'
+  name: 家家悦
+  tag: 选股
+- code: '002086'
+  name: 东方海洋
+  tag: 选股
 holdings: []
 thresholds:
   pct_change_p1: 4.0

@@ -33,6 +33,8 @@
 
 输入：`date_str`、`pre_brief`(盘前简报)、`post_data`(收盘数据)、`trades`(当日交易)、`holdings`(持仓)、`strategy_history`(历史交易，用于累计统计)。
 
+**null 容错**：简报源降级时 `market.sectors`/`watch`/`signals` 等键可能落成显式 null（键存在、值为 None），所有嵌套取值一律走 `_dig()` 助手——任意一层缺失或为 None 均回退 default（temp/stocks→{}，sectors.top/watch/signals→[]），板块列表另过滤非 dict/无名条目；源缺失当日板块命中率如实记 0%，不得让复盘因 null 崩溃。
+
 输出 `DailyReview`：market/stocks/strategies/behavior 四维 + `overall_score` + `key_insights[]` + `action_items[]` + created_at。
 
 **综合评分（加权）**：市场判断30%(情绪准确率×100) + 选股质量25% + 策略有效性25% + 行为纪律20%(discipline_score)。

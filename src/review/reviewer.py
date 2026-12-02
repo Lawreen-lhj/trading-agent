@@ -190,6 +190,18 @@ class DailyReview:
 
 
 # ---------------- 复盘计算器 ----------------
+def _dig(obj, *keys, default=None):
+    """逐层取嵌套 dict；任意一层缺失或显式为 None 都返回 default（简报源降级时 sectors 等字段会落成 null）"""
+    cur = obj
+    for k in keys:
+        if not isinstance(cur, dict):
+            return default
+        cur = cur.get(k)
+        if cur is None:
+            return default
+    return cur
+
+
 class ReviewCalculator:
     """复盘指标计算器"""
 
@@ -205,12 +217,12 @@ class ReviewCalculator:
     ) -> MarketReview:
         """计算市场复盘"""
         # 盘前预判
-        pre_temp = pre_brief.get("market", {}).get("temp", {})
+        pre_temp = _dig(pre_brief, "market", "temp", default={})
         pre_sentiment = pre_temp.get("sentiment_score", pre_temp.get("score", 50))
         pre_phase = pre_temp.get("sentiment_phase", pre_temp.get("tag", "中性"))
 
         # 实际收盘
-        actual_temp = post_data.get("market", {}).get("temp", {})
+        actual_temp = _dig(post_data, "market", "temp", default={})
         actual_sentiment = actual_temp.get("sentiment_score", actual_temp.get("score", 50))
         actual_phase = actual_temp.get("sentiment_phase", actual_temp.get("tag", "中性"))
 
@@ -219,8 +231,8 @@ class ReviewCalculator:
         sentiment_accuracy = max(0, 1 - sentiment_diff / 50)  # 50分误差为0准确率
 
         # 板块判断
-        pre_sectors = [s["name"] for s in pre_brief.get("market", {}).get("sectors", {}).get("top", [])]
-        actual_sectors = [s["name"] for s in post_data.get("market", {}).get("sectors", {}).get("top", [])]
+        pre_sectors = [s["name"] for s in _dig(pre_brief, "market", "sectors", "top", default=[]) if isinstance(s, dict) and s.get("name")]
+        actual_sectors = [s["name"] for s in _dig(post_data, "market", "sectors", "top", default=[]) if isinstance(s, dict) and s.get("name")]
         hits = len(set(pre_sectors) & set(actual_sectors))
         sector_hit_rate = hits / max(1, len(pre_sectors))
 
@@ -532,16 +544,16 @@ class ReviewCalculator:
 
         # 2. 个股复盘
         stocks = []
-        for watch in pre_brief.get("watch", []):
+        for watch in _dig(pre_brief, "watch", default=[]) or []:
             code = watch.get("code")
-            actual = post_data.get("stocks", {}).get(code, {})
+            actual = _dig(post_data, "stocks", code, default={})
             stock_review = self.calc_stock_review(date_str, watch, actual, trades)
             stocks.append(stock_review)
 
         # 3. 策略复盘
         strategies = []
         for strategy_name in ["board_hit", "trend_pullback", "oversold_bounce", "event_driven"]:
-            signals = post_data.get("signals", {}).get(strategy_name, [])
+            signals = _dig(post_data, "signals", strategy_name, default=[])
             history = strategy_history.get(strategy_name, [])
             strategy_review = self.calc_strategy_review(
                 date_str, strategy_name, signals, trades, history
