@@ -228,6 +228,11 @@ def _deep_merge(base: dict, patch: dict) -> dict:
 # ---------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "TradingAgentUI/1.0"
+    # HTTP/1.1 keep-alive：前端 30s/60s 轮询复用同一条连接，避免每次 fetch 都新建
+    # TCP 连接（HTTP/1.0 默认行为）把 listen backlog 打爆、SYN 被丢弃，表现为浏览器
+    # 间歇性 "Failed to fetch"。所有响应均经 _send 带准确 Content-Length，keep-alive 安全。
+    protocol_version = "HTTP/1.1"
+    timeout = 30  # 空闲 keep-alive 连接 30s 回收，handler 线程干净退出
 
     # ---------- 基础 ----------
     def log_message(self, fmt: str, *args) -> None:  # 静音默认访问日志
@@ -994,6 +999,14 @@ class Handler(BaseHTTPRequestHandler):
             store.close()
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # listen backlog：前端按 30s/60s 节拍并发 fetch（现价/脉搏/活动流/模拟盈亏），
+    # socketserver 默认 5，突发新连接超过即溢出、内核丢 SYN，浏览器侧表现为连接层
+    # "Failed to fetch"（curl 单连接永远复现不了）。调大到 128 留足余量。
+    request_queue_size = 128
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="交易 Agent 本地控制台")
     ap.add_argument("--port", type=int, default=8765)
@@ -1002,7 +1015,8 @@ def main() -> int:
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+    pulse.set_store_factory(lambda: Store(DB_PATH))  # 脉搏后台刷新线程自建连接落库
+    httpd = Server((args.host, args.port), Handler)
     url = f"http://{args.host}:{args.port}"
     print(f"交易 Agent 控制台已启动：{url}")
     print("按 Ctrl+C 停止。")

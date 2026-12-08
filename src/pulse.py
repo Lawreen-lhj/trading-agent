@@ -28,6 +28,17 @@ CACHE_TTL = 60
 
 _lock = threading.Lock()
 _cache: dict = {"ts": 0.0, "data": None}
+_refreshing = False          # 是否有后台刷新线程在跑（stale-while-revalidate 去重）
+_store_factory = None        # 入口注入的 Store 构造器，供后台刷新线程自行落库
+
+
+def set_store_factory(factory) -> None:
+    """注入 ``() -> db.Store`` 构造器（server.py 启动时调用）。
+
+    后台刷新线程不共享请求线程的 Store 连接，用它自建连接落 pulse_snapshots。
+    """
+    global _store_factory
+    _store_factory = factory
 
 
 def _now_ts() -> str:
@@ -42,75 +53,113 @@ def collect(store=None, force: bool = False) -> dict:
     """采集当日资金脉搏。返回结构化 dict（含 errors 与 ts）。
 
     store: 可选 db.Store，传入则把本次快照落 pulse_snapshots。
-    force: 忽略缓存强制重抓。
+    force: 忽略缓存同步重抓（手动刷新按钮用）。
+
+    缓存策略为 stale-while-revalidate：缓存新鲜直接返回；缓存过期但非 force 时
+    **立即返回旧值**并起一个后台线程重抓——上游（东财）限流/重试可能耗时数十秒，
+    同步阻塞请求线程会让前端 30s/60s 轮询堆积、放大连接压力。后台重抓完成后下一
+    轮轮询自然拿到新值，页面最坏比同步模式慢一个轮询周期看到新数据。
     """
+    global _refreshing
     with _lock:
-        if not force and _cache["data"] and (time.time() - _cache["ts"]) < CACHE_TTL:
-            return _cache["data"]
+        data, ts = _cache["data"], _cache["ts"]
+        if data is not None and (time.time() - ts) < CACHE_TTL:
+            return data
+        if data is not None and not force:
+            if not _refreshing:
+                _refreshing = True
+                threading.Thread(
+                    target=_background_refresh, name="pulse-revalidate", daemon=True
+                ).start()
+            return data
+    return _collect_now(store=store)
 
-        result = {
-            "ts": _now_ts(),
-            "date": _today(),
-            "sector_industry": [],
-            "sector_concept": [],
-            "stock_in": [],
-            "stock_out": [],
-            "north": None,
-            "zt": None,
-            "indices": [],
-            "errors": [],
-        }
 
-        # 板块主力榜（行业 + 概念），60s 级新鲜度
-        for key, bt in (("sector_industry", "industry"), ("sector_concept", "concept")):
+def _background_refresh() -> None:
+    """后台重抓缓存。任何异常只记日志，绝不影响请求线程。"""
+    global _refreshing
+    store = None
+    try:
+        if _store_factory is not None:
+            store = _store_factory()
+        _collect_now(store=store)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("脉搏后台刷新失败: %s", exc)
+    finally:
+        if store is not None:
             try:
-                rows = extras.sector_fund_flow(bt, "today", top_n=10, max_age_h=1 / 60)
-                if rows:
-                    result[key] = rows
-                else:
-                    result["errors"].append(f"{bt} 板块资金流为空")
-            except Exception as exc:  # noqa: BLE001
-                result["errors"].append(f"{bt} 板块资金流失败 {type(exc).__name__}")
+                store.close()
+            except Exception:  # noqa: BLE001
+                pass
+        _refreshing = False
 
-        # 个股主力净流入 / 净流出双榜
-        for key, direction in (("stock_in", "in"), ("stock_out", "out")):
-            try:
-                rows = extras.stock_fund_flow(top_n=15, direction=direction, max_age_h=1 / 60)
-                if rows:
-                    result[key] = rows
-                else:
-                    result["errors"].append(f"个股资金流({direction})为空")
-            except Exception as exc:  # noqa: BLE001
-                result["errors"].append(f"个股资金流({direction})失败 {type(exc).__name__}")
 
-        # 北向资金
+def _collect_now(store=None) -> dict:
+    """真正抓一遍全部上游并写缓存。单源失败降级记 errors，不阻塞其余源。"""
+    result = {
+        "ts": _now_ts(),
+        "date": _today(),
+        "sector_industry": [],
+        "sector_concept": [],
+        "stock_in": [],
+        "stock_out": [],
+        "north": None,
+        "zt": None,
+        "indices": [],
+        "errors": [],
+    }
+
+    # 板块主力榜（行业 + 概念），60s 级新鲜度
+    for key, bt in (("sector_industry", "industry"), ("sector_concept", "concept")):
         try:
-            result["north"] = extras.north_flow()
-        except Exception as exc:  # noqa: BLE001
-            result["errors"].append(f"北向失败 {type(exc).__name__}")
-
-        # 涨停 / 炸板 / 跌停计数 + 最高连板
-        try:
-            result["zt"] = extras.limit_up_sentiment()
-        except Exception as exc:  # noqa: BLE001
-            result["errors"].append(f"涨停池失败 {type(exc).__name__}")
-
-        # A 股指数实时行情（仪表盘顶部指数条用，避免只显示最新简报的昨收）
-        try:
-            rows, src = datasource.index_quotes()
+            rows = extras.sector_fund_flow(bt, "today", top_n=10, max_age_h=1 / 60)
             if rows:
-                result["indices"] = rows
+                result[key] = rows
             else:
-                result["errors"].append(f"指数行情为空（源={src}）")
+                result["errors"].append(f"{bt} 板块资金流为空")
         except Exception as exc:  # noqa: BLE001
-            result["errors"].append(f"指数行情失败 {type(exc).__name__}")
+            result["errors"].append(f"{bt} 板块资金流失败 {type(exc).__name__}")
 
+    # 个股主力净流入 / 净流出双榜
+    for key, direction in (("stock_in", "in"), ("stock_out", "out")):
+        try:
+            rows = extras.stock_fund_flow(top_n=15, direction=direction, max_age_h=1 / 60)
+            if rows:
+                result[key] = rows
+            else:
+                result["errors"].append(f"个股资金流({direction})为空")
+        except Exception as exc:  # noqa: BLE001
+            result["errors"].append(f"个股资金流({direction})失败 {type(exc).__name__}")
+
+    # 北向资金
+    try:
+        result["north"] = extras.north_flow()
+    except Exception as exc:  # noqa: BLE001
+        result["errors"].append(f"北向失败 {type(exc).__name__}")
+
+    # 涨停 / 炸板 / 跌停计数 + 最高连板
+    try:
+        result["zt"] = extras.limit_up_sentiment()
+    except Exception as exc:  # noqa: BLE001
+        result["errors"].append(f"涨停池失败 {type(exc).__name__}")
+
+    # A 股指数实时行情（仪表盘顶部指数条用，避免只显示最新简报的昨收）
+    try:
+        rows, src = datasource.index_quotes()
+        if rows:
+            result["indices"] = rows
+        else:
+            result["errors"].append(f"指数行情为空（源={src}）")
+    except Exception as exc:  # noqa: BLE001
+        result["errors"].append(f"指数行情失败 {type(exc).__name__}")
+
+    with _lock:
         _cache["ts"] = time.time()
         _cache["data"] = result
 
-        if store is not None:
-            _persist(store, result)
-        return result
+    if store is not None:
+        _persist(store, result)
+    return result
 
 
 def _persist(store, result: dict) -> None:

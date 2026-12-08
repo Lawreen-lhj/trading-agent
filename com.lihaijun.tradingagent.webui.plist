@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  A股交易 Agent · WebUI 常驻服务（http://127.0.0.1:8765）
+  与 com.lihaijun.tradingagent（工作日 09:00 交易托管、收盘退出）互补：
+  本任务是被动 Web 后端，7×24 常驻，开机自启 + 崩溃自动重拉。
+
+  安装：cp 本文件到 ~/Library/LaunchAgents/ 后
+        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lihaijun.tradingagent.webui.plist
+  停用：launchctl bootout gui/$(id -u)/com.lihaijun.tradingagent.webui
+  重启：launchctl kickstart -k gui/$(id -u)/com.lihaijun.tradingagent.webui
+
+  说明：
+    - --no-open：不在每次登录时弹浏览器（用户在自己浏览器打开 127.0.0.1:8765）
+    - 不加 caffeinate：Web 后端是被动服务，不应为它阻止整机休眠
+    - KeepAlive=true：进程被杀/崩溃/重启后一律拉起（区别于交易托管的"仅异常重启"）
+    - 只监听 127.0.0.1，不对外暴露
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.lihaijun.tradingagent.webui</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/python3</string>
+    <string>/Users/lhj/IdeaProject/trading-agent/server.py</string>
+    <string>--port</string>
+    <string>8765</string>
+    <string>--no-open</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/lhj/IdeaProject/trading-agent</string>
+
+  <!-- 常驻：登录/加载即启动，进程退出后一律自动重启 -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <!-- 两次重启至少间隔 10 秒，防止端口未释放时疯狂重启 -->
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+
+  <key>ProcessType</key>
+  <string>Background</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>LANG</key>
+    <string>zh_CN.UTF-8</string>
+    <key>PYTHONIOENCODING</key>
+    <string>utf-8</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>/Users/lhj/IdeaProject/trading-agent/data/logs/webui.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/lhj/IdeaProject/trading-agent/data/logs/webui.err.log</string>
+</dict>
+</plist>

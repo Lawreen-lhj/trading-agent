@@ -43,7 +43,7 @@
 
 当前导航暴露 **10 个页面**：仪表盘、**行情脉搏**、**选股**、交易计划、自选池、持仓、**模拟交易**、提醒、简报历史、设置。
 
-**行情脉搏页（#/pulse）**：治"看不到当天行情实时更新、系统像坏掉"。进入时 `ensurePulse()` 拉 `/api/pulse` + `/api/activity?limit=40`，此后 **60s 自动刷新**（force=true 绕过服务端缓存）。工具栏：采样时间 pill + 行业/概念 `.seg` 切换 + 刷新按钮。主体：涨停/炸板/跌停/最高连板/炸板率/北向净流入六张 KPI 卡；板块主力净流入 Top 表（板块/涨跌幅/主力净流入/超大单/大单/领涨股）；个股主力净流入/净流出双榜并列（净占比 |≥10%| 高亮）；北向资金日内趋势 sparkline（读 `/api/pulse` 的 trend=pulse_snapshots 当日序列，<2 点显示采样不足）；源降级 errors 如实标注；页底**系统活动流**（最近 40 条）。
+**行情脉搏页（#/pulse）**：治"看不到当天行情实时更新、系统像坏掉"。进入时 `ensurePulse()` 拉 `/api/pulse` + `/api/activity?limit=40`，此后 **30s/60s 自动刷新**（前端 force 仅绕过"已加载则不重拉"的前端守卫；服务端 `/api/pulse` 恒走 60s 缓存 + stale-while-revalidate，轮询永不被上游慢请求阻塞）。工具栏：采样时间 pill + 行业/概念 `.seg` 切换 + 刷新按钮。主体：涨停/炸板/跌停/最高连板/炸板率/北向净流入六张 KPI 卡；板块主力净流入 Top 表（板块/涨跌幅/主力净流入/超大单/大单/领涨股）；个股主力净流入/净流出双榜并列（净占比 |≥10%| 高亮）；北向资金日内趋势 sparkline（读 `/api/pulse` 的 trend=pulse_snapshots 当日序列，<2 点显示采样不足）；源降级 errors 如实标注；页底**系统活动流**（最近 40 条）。
 
 **仪表盘**：指数与外围条的 A 股五指改读 `/api/pulse` 的 `indices`（实时，标题带「实时 HH:MM:SS」蓝 pill；pulse 未到位时回落简报快照并标灰 pill），美股/港股/加密仍读简报。页底附系统活动流（最近 10 条），让"系统在干什么"在首屏可见。
 
@@ -64,7 +64,7 @@
 | /api/alerts | 简报告警检索（limit/level/date） |
 | /api/config | 原始配置 |
 | /api/screening | 选股结果（?date= 切换，默认最近一日）：{date, dates[], rows[]}，rows 为 detail_json 解析出的候选（含 reasons/plan/patterns/score） |
-| /api/pulse | 行情脉搏（服务端 src/pulse.collect 60s 缓存）：ts/date + 板块主力榜(行业/概念) + 个股主力净流入/流出双榜 + 北向 + 涨停炸板计数 + A股指数实时 indices + errors + trend（pulse_snapshots 当日序列，供 sparkline） |
+| /api/pulse | 行情脉搏（服务端 src/pulse.collect：60s 缓存 + stale-while-revalidate——缓存过期时立即返回旧值并由单个后台线程重抓，上游慢/限流不阻塞请求线程；后台线程经 set_store_factory 注入的 Store 自行落 pulse_snapshots）：ts/date + 板块主力榜(行业/概念) + 个股主力净流入/流出双榜 + 北向 + 涨停炸板计数 + A股指数实时 indices + errors + trend（pulse_snapshots 当日序列，供 sparkline）。服务层并发加固：listen backlog 128（socketserver 默认 5，前端并发轮询突发会溢出丢 SYN → 浏览器连接层 Failed to fetch）+ HTTP/1.1 keep-alive（复用连接，杜绝每 fetch 新建 TCP） |
 | /api/activity | 系统活动流（?limit=&date=）：activity_log 按时间正序 [{ts,kind,strategy,message,detail}]，kind ∈ scan/skip/buy/sell/rescan/snapshot/start/warn/info |
 | /api/quotes | 实时现价（?codes= 逗号分隔、上限 60）：`{quotes:{code:{price,pct_chg,change,name,stale}}, ts}`；服务端 5s 短缓存合并多标签页轮询，只对过期/缺失代码打腾讯 `tx.quotes`，上游限流时旧缓存兜底并置 stale=true、新代码缺省，接口永不抛错；供计划表/自选池/持仓现价实时跳动 |
 | /api/simulation/accounts | 四策略账户全景：各账户中文名/总资产/现金/持仓市值/仓位/浮动盈亏/收益率/持仓数 + **today 当日动作汇总**（status/label/detail/buys/sells/last/scan_rounds/skip_rounds，见下）+ market_session() 时段 + 读 data/sim_live_state.json 的自动循环心跳 |

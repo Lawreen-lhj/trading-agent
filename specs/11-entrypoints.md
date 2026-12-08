@@ -1,6 +1,6 @@
 # Spec 11 · 入口与工作流
 
-> 模块：`run_brief.py`、`run_monitor.py`、`run_review.py`、`run_screen.py`、`run_sim.py`、`run_sim_live.py`、`server.py`、`preview_demo.py`
+> 模块：`run_brief.py`、`run_monitor.py`、`run_review.py`、`run_screen.py`、`run_pool_maintenance.py`、`run_sim.py`、`run_sim_live.py`、`server.py`、`preview_demo.py`
 > 定位：多个命令行入口（简报/监控/复盘/选股/模拟）+ 一个 Web 控制台，串起盘前→盘中→盘后的完整交易日闭环。
 
 ## 一、入口清单
@@ -58,6 +58,22 @@ python3 run_screen.py --save              # 落库 screening_results 表
 python3 run_screen.py --quiet
 ```
 第一段用轻量全市场快照硬过滤 + 预排序收窄到 `--top` 只；第二段只为这批取日线算完整指标，再交 `screen_stocks()` 打分、`shortterm.plan()` 出计划。东财 push2 全市场快照被限流时降级到 push2ex 涨停板池 + 炸板池；push2his 日线被限流时切腾讯备源。详见 Spec 04。
+
+### run_pool_maintenance.py —— 每周自选池维护（结构破位清理 + 重新选股）
+
+```bash
+python3 run_pool_maintenance.py                 # 清理破位票 + 选股扩池（最多 +10），实改 config.yaml
+python3 run_pool_maintenance.py --dry-run       # 只报告不改 config
+python3 run_pool_maintenance.py --max-add 5     # 自定义每周新增上限
+python3 run_pool_maintenance.py --min-score 48  # 自定义新增观察线（默认取 config screener.min_score）
+python3 run_pool_maintenance.py --no-screen     # 只清理不选股
+python3 run_pool_maintenance.py --no-clean      # 只选股不清理
+```
+两步确定性规则，供每周无人值守运行（QoderWork 定时任务「自选池每周维护」周五 16:00 触发，自动应用 + 发摘要）：
+1. **清理**：对当前 watchlist 每只票用 `run_screen._fetch_daily` 取日线、`indicators.compute()+snapshot()`（与简报 snap 同源口径）算 close/MA20/MA60/MA20 斜率，凡「收盘同时跌破 MA20 与 MA60 且 MA20 斜率≤0」判为结构破位移出；模拟盘当前持仓（`sim_positions.quantity>0`）强制保护绝不删，取不到日线的票保守保留。
+2. **选股**：复用 `run_screen.run_screen()` 跑漏斗并 `save_to_db` 落库，取评分≥观察线、不在最终池、非持仓、非本轮刚清理的票，按评分降序取前 `--max-add` 只并入。
+
+config.yaml 写入用逐行块删除/插入（非 yaml round-trip）保住全部行内注释，写前备份到 `data/backup/config.pre_pool_maintenance.<ts>.yaml`，摘要落 `data/pool_maintenance/<date>.md`。改后无需重启——模拟盘下个交易日 09:00 由 launchd 拉起时自动读新池。
 
 ### run_sim.py —— 多策略并行模拟交易
 

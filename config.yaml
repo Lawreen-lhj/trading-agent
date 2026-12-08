@@ -15,92 +15,23 @@ risk:
   min_rr: 1.8
   min_score: 48
 watchlist:
-- code: '601366'
-  name: 利群股份
-  tag: 一般零售
-- code: 000599
-  name: 青岛双星
-  tag: 汽车零部
-- code: '002522'
-  name: 浙江众成
-  tag: 塑料
-- code: '601566'
-  name: 九牧王
-  tag: 服装家纺
-- code: '002300'
-  name: 太阳电缆
-  tag: 电网设备
-- code: 002992
-  name: 宝明科技
-  tag: 光学光电
-- code: '601188'
-  name: 龙江交通
-  tag: 铁路公路
-- code: '600327'
-  name: 大东方
-  tag: 一般零售
-- code: 000591
-  name: 太阳能
-  tag: 电力
-- code: '603258'
-  name: 电魂网络
-  tag: 游戏Ⅱ
-- code: '600118'
-  name: 中国卫星
-  tag: 选股
-- code: '300033'
-  name: 同花顺
-  tag: 选股
 - code: '000603'
   name: 盛达资源
   tag: 贵金属
-- code: 002088
-  name: 鲁阳节能
-  tag: 装修建材
 - code: '600641'
   name: 先导基电
   tag: 半导体
-- code: '601012'
-  name: 隆基绿能
-  tag: 选股
-- code: '002241'
-  name: 歌尔股份
-  tag: 选股
-- code: '300014'
-  name: 亿纬锂能
-  tag: 选股
-- code: 002812
-  name: 恩捷股份
-  tag: 选股
 - code: '688018'
   name: 乐鑫科技
-  tag: 选股
-- code: '600569'
-  name: 安阳钢铁
-  tag: 选股
-- code: '002628'
-  name: 成都路桥
   tag: 选股
 - code: '002685'
   name: 华东重机
   tag: 选股
-- code: '002229'
-  name: 鸿博股份
-  tag: 选股
-- code: '605169'
-  name: 洪通燃气
-  tag: 选股
 - code: '002838'
   name: 道恩股份
   tag: 选股
-- code: '600857'
-  name: 宁波中百
-  tag: 选股
 - code: '002396'
   name: 星网锐捷
-  tag: 选股
-- code: '002313'
-  name: 日海智能
   tag: 选股
 - code: '603206'
   name: 嘉环科技
@@ -114,20 +45,68 @@ watchlist:
 - code: '002331'
   name: 皖通科技
   tag: 选股
-- code: '000533'
-  name: 顺钠股份
-  tag: 选股
 - code: '000521'
   name: 长虹美菱
-  tag: 选股
-- code: '600936'
-  name: 北投科技
   tag: 选股
 - code: '603708'
   name: 家家悦
   tag: 选股
 - code: '002086'
   name: 东方海洋
+  tag: 选股
+- code: '000721'
+  name: 西安饮食
+  tag: 选股
+- code: '002372'
+  name: 伟星新材
+  tag: 选股
+- code: '603737'
+  name: 三棵树
+  tag: 选股
+- code: '603983'
+  name: 丸美生物
+  tag: 选股
+- code: '600983'
+  name: 惠而浦
+  tag: 选股
+- code: '601579'
+  name: 会稽山
+  tag: 选股
+- code: '000786'
+  name: 北新建材
+  tag: 选股
+- code: '002161'
+  name: 远望谷
+  tag: 选股
+- code: '603610'
+  name: 麒盛科技
+  tag: 选股
+- code: '600059'
+  name: 古越龙山
+  tag: 选股
+- code: '001306'
+  name: 夏厦精密
+  tag: 选股
+- code: '603112'
+  name: 华翔股份
+  tag: 选股
+- code: '003010'
+  name: 若羽臣
+  tag: 选股
+- code: '601778'
+  name: 晶科科技
+  tag: 选股
+- code: '605338'
+  name: 巴比食品
+  tag: 选股
+- code: '300050'
+  name: 世纪鼎利
+  tag: 选股
+- code: '002568'
+  name: 百润股份
+  tag: 选股
+- code: '603040'
+  name: 新坐标
   tag: 选股
 holdings: []
 thresholds:

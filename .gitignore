@@ -10,6 +10,7 @@ data/market.db-journal
 data/simulation.db
 data/simulation.db-journal
 data/sim_live_state.json
+data/monitor_state.json
 data/monitor_alerts.jsonl
 data/briefings/
 data/cache/
@@ -17,6 +18,7 @@ data/backup/
 data/run/
 data/reviews/
 data/logs/
+data/pool_maintenance/
 
 # 日志
 data/*.log
