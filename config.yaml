@@ -108,6 +108,36 @@ watchlist:
 - code: '603040'
   name: 新坐标
   tag: 选股
+- code: '605378'
+  name: 野马电池
+  tag: 选股
+- code: '002191'
+  name: 劲嘉股份
+  tag: 选股
+- code: '002162'
+  name: 悦心健康
+  tag: 选股
+- code: '600126'
+  name: 杭钢股份
+  tag: 选股
+- code: '605258'
+  name: 协和电子
+  tag: 选股
+- code: '003039'
+  name: 顺控发展
+  tag: 选股
+- code: '000818'
+  name: 航锦科技
+  tag: 选股
+- code: '605011'
+  name: 杭州热电
+  tag: 选股
+- code: '600682'
+  name: 南京新百
+  tag: 选股
+- code: '600396'
+  name: 华电辽能
+  tag: 选股
 holdings: []
 thresholds:
   pct_change_p1: 4.0
