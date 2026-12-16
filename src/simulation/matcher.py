@@ -212,6 +212,49 @@ def market_session(dt: datetime = None) -> dict:
     }
 
 
+# ---------------- 打板排队成交口径（v2 现实口径） ----------------
+# 旧口径「收盘涨停即视为成交」与真实排板单成交方向相反：封死到收盘的日子
+# 后到的排队单基本成交不了（封单队列吃不完、涨停价上无成交），而真实能成交的
+# 往往是炸板 / 开板回封这些成交活跃的日期。v2 用日线可观测量近似「下单后涨停
+# 价上是否发生过成交」：
+#   1) 一字板（开=高=低=收 均涨停）：不成交（沿用旧口径）；
+#   2) 开盘即涨停（open==涨停价）且盘中 low < 涨停价：开板窗口排队有成交 → 成交；
+#   3) 盘中封板且封死到收盘（close≥涨停 且 open<涨停）：仅当放量
+#      （当日量 ≥ SEAL_CLOSE_FILL_MIN_VOL_RATIO × 前一日量，代理炸板回封 / 封单
+#      被大量吃掉）才成交；缩量 = 早早硬封、排队轮不到 → 不成交；
+#   4) 盘中触板但收盘未封住（high≥涨停 且 close<涨停，炸板）：封板窗口排队被吃掉
+#      → 以涨停价成交——正是旧口径「打板失败作废」丢掉的那部分亏损情形；
+#   5) 全天未触板（high<涨停）：不成交。
+# 缺 volume/prev_volume 字段时保守按缩量封死处理（不成交），原因如实写出。
+SEAL_CLOSE_FILL_MIN_VOL_RATIO = 1.0
+
+
+def board_hit_fill_decision(data: dict, limit_up: float) -> tuple[bool, str]:
+    """v2 现实排队口径：判断打板买单在给定日线/快照下是否成交。返回 (成交?, 原因)。"""
+    open_ = data.get("open") or 0.0
+    high = data.get("high") or 0.0
+    low = data.get("low") or 0.0
+    close = data.get("close") or 0.0
+    vol = data.get("volume")
+    prev_vol = data.get("prev_volume")
+
+    at_limit = lambda p: p >= limit_up * 0.998  # noqa: E731
+
+    if at_limit(open_) and at_limit(low) and at_limit(close):
+        return False, "一字板，无法买入"
+    if not at_limit(high):
+        return False, "全天未触涨停价，排板单未成交"
+    if at_limit(close):
+        if at_limit(open_):
+            return True, "开盘涨停后盘中开板，开板窗口排队有成交"
+        if vol is None or not prev_vol:
+            return False, "封死到收盘但缺量能字段，保守按缩量硬封不成交"
+        if vol >= SEAL_CLOSE_FILL_MIN_VOL_RATIO * prev_vol:
+            return True, "盘中封板封死到收盘且放量（炸板回封/封单被吃代理），排队成交"
+        return False, "封死到收盘且缩量（硬封），后到排队轮不到，不成交"
+    return True, "盘中触板收盘未封住（炸板），封板窗口排队被吃掉，以涨停价成交"
+
+
 # ---------------- 撮合引擎 ----------------
 class Matcher:
     """模拟撮合引擎"""
@@ -362,13 +405,14 @@ class Matcher:
             # 市价单：以开盘价成交（加滑点）
             fill_price = open_
         elif order.order_type == OrderType.BOARD_HIT:
-            # 打板：如果收盘涨停，视为成交（简化处理）
-            if close >= limit_up * 0.998:
-                fill_price = limit_up
-            else:
+            # 打板排队成交：v2 现实口径（见 board_hit_fill_decision 注释）——
+            # 封死缩量不成交、开板/炸板日才成交并承担相应盈亏。
+            filled, reason = board_hit_fill_decision(data, limit_up)
+            if not filled:
                 order.status = OrderStatus.EXPIRED
-                order.reason = "打板失败，未封涨停"
+                order.reason = reason
                 return None
+            fill_price = limit_up
         else:
             # 限价单：委托价 >= 最低价，可以成交
             if order.price >= low:

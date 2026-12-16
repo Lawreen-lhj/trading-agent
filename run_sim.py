@@ -406,6 +406,7 @@ def build_stocks(watchlist: list[dict], quotes: dict, pool: dict,
 
         # K线指标增强（仅在日线源可用时；trend_pullback/oversold_bounce 依赖这些字段）
         # 走 _daily_bars：当日缓存 + 单日预算，扩池后不会重复/超量请求日线源。
+        prev_volume = None
         if kline_ok:
             try:
                 before = _kline_fetch_count
@@ -415,6 +416,8 @@ def build_stocks(watchlist: list[dict], quotes: dict, pool: dict,
                     for k, v in snap.items():
                         if v is not None and k not in s:
                             s[k] = v
+                    # 前一日成交量：打板 v2 排队撮合口径区分缩量硬封/放量回封用
+                    prev_volume = bars[-2].get("volume") if len(bars) >= 2 else None
                 if _kline_fetch_count > before:
                     time.sleep(0.4)
             except Exception as exc:  # noqa: BLE001
@@ -426,6 +429,7 @@ def build_stocks(watchlist: list[dict], quotes: dict, pool: dict,
             market_data[code] = {
                 "open": q.get("open"), "high": q.get("high"), "low": q.get("low"),
                 "close": close, "prev_close": prev_close,
+                "volume": q.get("volume"), "prev_volume": prev_volume,
             }
 
     return stocks, market_data

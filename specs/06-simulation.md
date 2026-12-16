@@ -22,11 +22,12 @@
 - **订单类型**：LIMIT(限价)、MARKET(市价)、BOARD_HIT(打板/涨停价)。
 - **订单状态**：PENDING/FILLED/CANCELLED/REJECTED/EXPIRED（PARTIAL_FILLED 已定义但实现为全量成交或整单失败，不产生部分成交）。
 - **挂单校验**：非交易时段（strict_time_check）拒；数量≤0或非100整数倍拒。
-- **撮合数据要求**：需 open/high/low/close/prev_close，缺则 EXPIRED。
+- **撮合数据要求**：需 open/high/low/close/prev_close，缺则 EXPIRED；BOARD_HIT 另需 volume/prev_volume（v2 排队口径用量能区分缩量硬封/放量回封，缺则保守按不成交）。
 - **涨跌停幅度**：688/689→20%、300/301→20%、8/4/9开头→30%、主板→10%。
 - **一字板**：open==high==low==close 时，买单涨停/卖单跌停直接拒。
 - **T+1**：买入当日 available=0、frozen=quantity；卖出校验 available；on_new_day 解冻。
-- **成交价**：市价单以 open 成交（叠加滑点）；打板单 close≥涨停价×0.998 才以涨停价成交；限价单买单需委托价≥low、卖单需委托价≤high，否则 EXPIRED。
+- **成交价**：市价单以 open 成交（叠加滑点）；限价单买单需委托价≥low、卖单需委托价≤high，否则 EXPIRED。
+- **打板单成交（v2 现实排队口径，`board_hit_fill_decision`）**：旧口径「close≥涨停价×0.998 即以涨停价成交」与真实排板单方向相反（封死到收盘的日子后到排队单成交不了），2026-12-16 起改为按「下单后涨停价上是否发生过成交」的日线代理：①一字板不成交；②开盘即涨停且盘中开板（low<涨停）→ 开板窗口排队有成交；③盘中封板且封死到收盘 → 仅当放量（当日量 ≥ `SEAL_CLOSE_FILL_MIN_VOL_RATIO`=1.0 × 前一日量，代理炸板回封/封单被吃）才成交，缩量硬封不成交；④盘中触板但收盘未封住（炸板）→ 封板窗口排队被吃掉、以涨停价成交（旧口径把这类亏损单直接作废）；⑤全天未触板不成交。反事实重放 2026-11-03~12-16 的 82 笔历史买单：旧口径 +28,352 元 → v2 口径存活 57 笔、已实现 −1,179 元，证明旧收益主要来自不可成交的缩量硬封日；扫板（封板瞬间挂单）真实成交率介于两者之间，需 Level-2 封单/排队数据或实盘小资金验证，日线粒度无法分辨。
 - 另有 cancel_order/get_pending_orders/get_order_history。
 - **市场时段工具 `market_session(dt)`（模块级，全项目唯一时段来源）**：返回 `{key,label,tradable,in_session,is_trading_day,time}`。key ∈ pre_open(盘前)/auction(集合竞价 9:15-9:30)/morning(交易中 9:30-11:30)/lunch(午间休市)/afternoon(交易中 13:00-14:57)/closing_auction(尾盘竞价 14:57-15:00)/closed(已收盘)/non_trading_day(非交易日)。tradable=当前可撮合（连续/集合竞价且为交易日）。只按星期判断交易日，不含法定节假日日历。run_sim_live、server API、WebUI 徽标共用。
 
